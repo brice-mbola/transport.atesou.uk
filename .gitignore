@@ -1,0 +1,7 @@
+.env
+*.env
+app/local.*.php
+backups/
+*.bak
+*.sql.gz
+*.zip

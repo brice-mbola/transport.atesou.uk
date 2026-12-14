@@ -1,1 +1,14 @@
 # transport.atesou.uk
+
+Application **transport** de la Rizerie (camions, voyages, caisses de déplacement des convoyeurs, crédits) — version 1.0.0 (2026-12-09), issue de `rizerie-final.zip`.
+
+## Contenu
+- `index.php`, `app/`, `bin/`, `uploads/.htaccess` : le code du site (déployé dans `www3` sur le serveur).
+- `database/transport.sql` : schéma de la base `transport`.
+- `rizerie-commun/` : fichiers partagés avec gestion.atesou.uk (`install.sh`, sauvegarde, exemple docker-compose, README d'origine, VERSION).
+
+## Liens avec les autres dépôts
+Le site transport lit la base `gestion` (classe `app/Core/Gestion.php`). La base `transport` est lue en lecture seule par admin.atesou.uk (utilisateur `transport_readonly`).
+
+## Remarque sur install.sh
+`install.sh` attend le paquet complet (`gestion/` + `transport/` + `database/` côte à côte). Pour l'utiliser, reconstituer ce paquet avec le code du dépôt gestion.atesou.uk dans `gestion/`.

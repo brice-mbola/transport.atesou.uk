@@ -1,0 +1,7 @@
+<h2>Camions</h2><?php if($err): ?><div class="err"><?=h($err)?></div><?php endif; ?>
+<form method="post" enctype="multipart/form-data" class="card"><b><?=$edit?'Modifier':'Nouveau camion'?></b><?php if($edit): ?><input type="hidden" name="id" value="<?=$edit['id']?>"><?php endif; ?>
+<input name="immatriculation" placeholder="Immatriculation" required value="<?=h($edit['immatriculation']??'')?>"><input name="designation" placeholder="Désignation (marque, modèle)" value="<?=h($edit['designation']??'')?>">
+<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"><button>Enregistrer</button><?php if($edit): ?> <a href="<?=h(u('camion/index'))?>">Annuler</a><?php endif; ?><br><small>Image JPG, PNG ou WebP, 2 Mo maximum.</small></form>
+<div class="card w"><table><tr><th>Photo</th><th>Immatriculation</th><th>Désignation</th><th>Actif</th><th></th></tr>
+<?php foreach($rows as $c): ?><tr><td><?php if($c['photo']): ?><img src="uploads/camions/<?=h($c['photo'])?>" alt="" style="height:60px;border-radius:6px"><?php endif; ?></td><td><?=h($c['immatriculation'])?></td><td><?=h($c['designation'])?></td><td><?=$c['actif']?'oui':'non'?></td>
+<td><a href="<?=h(u('camion/index',['edit'=>$c['id']]))?>">Modifier</a> <form method="post" style="display:inline"><button name="toggle" value="<?=$c['id']?>"><?=$c['actif']?'Désactiver':'Activer'?></button></form></td></tr><?php endforeach; ?></table></div>

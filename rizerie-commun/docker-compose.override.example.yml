@@ -1,0 +1,20 @@
+# Variables ajoutées aux services web2 (gestion) et web3 (transport). Les mots de passe viennent du fichier .env.
+services:
+  web2:
+    environment:
+      MYSQL_HOST: db
+      MYSQL_DATABASE: gestion
+      MYSQL_USER: gestionuser
+      MYSQL_PASSWORD: ${GESTION_DB_PASSWORD}
+      EMPLOYES_DB_NAME: employes
+      EMPLOYES_DB_USER: employesuser
+      EMPLOYES_DB_PASSWORD: ${EMPLOYES_DB_PASSWORD}
+  web3:
+    environment:
+      MYSQL_HOST: db
+      MYSQL_DATABASE: gestion
+      MYSQL_USER: gestionuser
+      MYSQL_PASSWORD: ${GESTION_DB_PASSWORD}
+      TRANSPORT_DB_NAME: transport
+      TRANSPORT_DB_USER: transportuser
+      TRANSPORT_DB_PASSWORD: ${TRANSPORT_DB_PASSWORD}
