@@ -1,6 +1,6 @@
 # transport.atesou.uk
 
-Application **transport** de la Rizerie (camions, voyages, caisses de déplacement des convoyeurs, crédits) — version 1.0.0 (2026-12-09), issue de `rizerie-final.zip`.
+Application **transport** de la Rizerie (camions, voyages, caisses de déplacement des convoyeurs, crédits) — **transport 1.0** (2026-12-09), issue de `rizerie-final.zip` (Rizerie 1.0.0).
 
 ## Contenu
 - `index.php`, `app/`, `bin/`, `uploads/.htaccess` : le code du site (déployé dans `www3` sur le serveur).
