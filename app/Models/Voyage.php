@@ -7,8 +7,8 @@ class Voyage {
   static function tiersInfo($ids){ $ids=array_values(array_unique(array_filter(array_map('intval',$ids)))); if(!$ids) return []; $m=[];
     foreach(Gestion::all('SELECT id,nom,occasionnel FROM tiers WHERE id IN ('.implode(',',array_fill(0,count($ids),'?')).')',$ids) as $r) $m[$r['id']]=$r; return $m; }
   static function convoyeurs(){ return Gestion::all("SELECT id,nom FROM users WHERE role='convoyeur' AND actif=1 ORDER BY nom"); }
-  static function societes(){ return Gestion::all("SELECT id,nom FROM tiers WHERE type='client' AND occasionnel=0 ORDER BY nom"); }
-  static function autre(){ $id=Gestion::val("SELECT id FROM tiers WHERE occasionnel=1 AND type='client'"); if(!$id) $id=Gestion::run("INSERT INTO tiers(nom,type,occasionnel) VALUES('Autre','client',1)"); return (int)$id; }
+  static function societes(){ return Gestion::all("SELECT id,nom FROM tiers WHERE type='client' AND categorie='transport' AND occasionnel=0 ORDER BY nom"); }
+  static function autre(){ $id=Gestion::val("SELECT id FROM tiers WHERE occasionnel=1 AND type='client'"); if(!$id) $id=Gestion::run("INSERT INTO tiers(nom,type,categorie,occasionnel) VALUES('Autre','client','vente_simple',1)"); return (int)$id; }
   // --- base transport
   static function open($id){ $v=Database::one('SELECT * FROM transport_voyages WHERE id=? FOR UPDATE',[$id]); if(!$v||$v['statut']!=='brouillon') throw new Exception('Voyage introuvable ou déjà validé'); return $v; }
   static function sums($id){ return Database::one("SELECT COALESCE(SUM(IF(type='remise',montant,0)),0) remis,COALESCE(SUM(IF(type='report',montant,0)),0) report,COALESCE(SUM(IF(type='depense',montant,0)),0) depense,COALESCE(SUM(IF(type='transfert',montant,0)),0) transfert,COALESCE(SUM(IF(type='encaissement',montant,0)),0) encaisse,COALESCE(SUM(IF(type='retour',montant,0)),0) retour FROM transport_caisse WHERE voyage_id=?",[$id]); }
@@ -48,7 +48,7 @@ class Voyage {
     Database::tx(function() use($id,$d,$cam,$cv){ self::open($id); Database::run('UPDATE transport_voyages SET date=?,camion_id=?,convoyeur_id=? WHERE id=?',[$d,$cam,$cv,$id]); }); }
   static function saveEtapes($id,$rows,$admin){
     $sid=[]; foreach($rows as $eid=>$e){ $soc=$e['societe_id']??'';
-      $sid[$eid]=($soc==='autre')?self::autre():($soc!==''?((int)Gestion::val("SELECT id FROM tiers WHERE id=? AND type='client' AND occasionnel=0",[(int)$soc])?:null):null); }
+      $sid[$eid]=($soc==='autre')?self::autre():($soc!==''?((int)Gestion::val("SELECT id FROM tiers WHERE id=? AND type='client' AND categorie='transport' AND occasionnel=0",[(int)$soc])?:null):null); }
     Database::tx(function() use($id,$rows,$admin,$sid){ self::open($id);
       foreach($rows as $eid=>$e){ if(!Database::val('SELECT id FROM transport_etapes WHERE id=? AND voyage_id=?',[(int)$eid,$id])) continue;
         $lc=trim($e['lieu_chargement']??'')?:null; $ld=trim($e['lieu_dechargement']??'')?:null;
