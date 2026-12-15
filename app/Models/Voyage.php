@@ -95,7 +95,8 @@ class Voyage {
           Database::run('UPDATE transport_etapes SET fret_paye=fret WHERE id=?',[$e['id']]);
         } else {
           $tid=Gestion::run("INSERT INTO transactions(type,date,tiers_id,montant,paye,echeance,libelle) VALUES('vente',?,?,?,?,?,?)",[$v['date'],$e['societe_id'],$e['fret'],$e['avance'],$e['echeance']?:null,$txt]);
-          if($e['avance']>0) Gestion::run("INSERT INTO paiements(transaction_id,date,montant,mode) VALUES(?,CURDATE(),?,'especes')",[$tid,$e['avance']]);   // avance déjà reçue par le convoyeur (déjà dans sa caisse de déplacement)
+          // avance déjà reçue par le convoyeur (déjà dans sa caisse de déplacement) : correction de solde SANS mouvement de caisse, pour ne pas compter l'argent deux fois
+          if($e['avance']>0) Gestion::run("INSERT INTO versements(tiers_id,date,type,montant,motif,user_id) VALUES(?,CURDATE(),'correction',?,?,?)",[$e['societe_id'],$e['avance'],mb_substr('Avance transport reçue par le convoyeur (opération '.$tid.')',0,200),$uid]);
           Database::run('UPDATE transport_etapes SET transaction_id=? WHERE id=?',[$tid,$e['id']]);
         } }
       Database::run("UPDATE transport_voyages SET statut='valide',valide_par=?,valide_le=NOW() WHERE id=?",[$uid,$id]); }); }

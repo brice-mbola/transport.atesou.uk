@@ -1,0 +1,3 @@
+# transport 1.2.2 (par rapport à transport 1.2.1)
+- **Correction** `app/Models/Voyage.php` : à la validation, l'avance d'une société n'est plus enregistrée dans gestion comme un paiement en espèces (argent compté dans la caisse de gestion ET dans la caisse du convoyeur, donc aussi deux fois dans le capital de l'admin). Elle devient une **correction de solde** (versement sans mouvement de caisse). Solde du client et reste à payer inchangés ; l'argent arrive en caisse de gestion au « retour » du convoyeur.
+- `database/upgrade_avance_1_2_3.sql` (ajouté) : convertit, une seule fois et sans risque de répétition, les avances déjà validées. Lancée par `install.sh --upgrade` avec MYSQL_ROOT_PASSWORD (voir le dépôt gestion).
