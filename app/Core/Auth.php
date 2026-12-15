@@ -7,5 +7,5 @@ class Auth {
     if($u && password_verify($pass,$u['mdp'])){ session_regenerate_id(true); $_SESSION['u']=['id'=>(int)$u['id'],'nom'=>$u['nom'],'role'=>$u['role']]; return true; }
     usleep(600000); return false; }
   static function logout(){ $_SESSION=[]; session_destroy(); }
-  static function menu(){ $m=[]; if(!self::user()) return $m; $m['voyage/index']='Voyages'; $m['caisse/index']=self::can([])?'Caisses de déplacement':'Ma caisse'; if(self::can([])){ $m['camion/index']='Camions'; $m['credit/index']='Soldes clients'; } return $m; }
+  static function menu(){ $m=[]; if(!self::user()) return $m; $m['voyage/index']='Voyages'; $m['caisse/index']=self::can([])?'Caisses de déplacement':'Ma caisse'; if(self::can(['convoyeur'])) $m['gps/index']='Suivi GPS'; if(self::can([])){ $m['camion/index']='Camions'; $m['credit/index']='Soldes clients'; } return $m; }
 }
