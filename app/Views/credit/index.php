@@ -1,4 +1,4 @@
-<h2>Crédits clients (fret à encaisser)</h2><?php if($err): ?><div class="err"><?=h($err)?></div><?php endif; ?>
+<h2>Soldes clients (fret à encaisser)</h2><?php if($err): ?><div class="err"><?=h($err)?></div><?php endif; ?>
 <div class="card w"><table><tr><th>Société</th><th>Voyage</th><th>Déplacement</th><th>Fret</th><th>Payé</th><th>Reste</th><th>Échéance</th><th>Paiement</th></tr>
 <?php foreach($rows as $r): $re=$r['fret']-$r['fret_paye']; $late=$r['echeance']&&$r['echeance']<date('Y-m-d'); ?><tr><td><?=h($r['societe'])?></td><td><a href="<?=h(u('voyage/bilan',['id'=>$r['vid']]))?>"><?=h(Voyage::numero(['id'=>$r['vid'],'date'=>$r['date']]))?></a></td><td><?=$r['ordre']?></td><td><?=nb($r['fret'])?></td><td><?=nb($r['fret_paye'])?></td><td><?=nb($re)?></td><td class="<?=$late?'late':''?>"><?=h($r['echeance'])?></td><td><?php pay_form($r['id'],$re); ?></td></tr><?php endforeach; ?></table>
-<?php if(!$rows): ?><p>Aucun crédit en cours.</p><?php endif; ?></div>
+<?php if(!$rows): ?><p>Aucun solde à encaisser.</p><?php endif; ?></div>
