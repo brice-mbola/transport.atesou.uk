@@ -46,17 +46,31 @@ class Voyage {
       for($i=1;$i<=2;$i++) Database::run('INSERT INTO transport_etapes(voyage_id,ordre) VALUES(?,?)',[$id,$i]); return $id; }); }
   static function updateHeader($id,$p){ [$d,$cam,$cv]=self::checkHead($p);
     Database::tx(function() use($id,$d,$cam,$cv){ self::open($id); Database::run('UPDATE transport_voyages SET date=?,camion_id=?,convoyeur_id=? WHERE id=?',[$d,$cam,$cv,$id]); }); }
-  static function saveEtapes($id,$rows,$admin){
+  static function saveEtapes($id,$rows,$admin,$uid=0){
     $sid=[]; foreach($rows as $eid=>$e){ $soc=$e['societe_id']??'';
       $sid[$eid]=($soc==='autre')?self::autre():($soc!==''?((int)Gestion::val("SELECT id FROM tiers WHERE id=? AND type='client' AND categorie='transport' AND occasionnel=0",[(int)$soc])?:null):null); }
-    Database::tx(function() use($id,$rows,$admin,$sid){ self::open($id);
+    Database::tx(function() use($id,$rows,$admin,$sid,$uid){ self::open($id);
       foreach($rows as $eid=>$e){ if(!Database::val('SELECT id FROM transport_etapes WHERE id=? AND voyage_id=?',[(int)$eid,$id])) continue;
         $lc=trim($e['lieu_chargement']??'')?:null; $ld=trim($e['lieu_dechargement']??'')?:null;
         if($admin){ $m=function($k) use($e){ return max(0,round((float)($e[$k]??0),2)); };
-          Database::run('UPDATE transport_etapes SET deplacement=?,gasoil=?,docker=?,fret=?,echeance=?,lieu_chargement=?,societe_id=?,lieu_dechargement=? WHERE id=?',[$m('deplacement'),$m('gasoil'),$m('docker'),$m('fret'),($e['echeance']??'')?:null,$lc,$sid[$eid],$ld,(int)$eid]);
+          $old=Database::one('SELECT ordre,fret,tonnage_kg,avance_caisse_id FROM transport_etapes WHERE id=? FOR UPDATE',[(int)$eid]); $ton=$m('tonnage_kg'); $tar=$m('tarif_kg'); $av=$m('avance');
+          if($ton>0&&$tar>0) $fret=round($ton*$tar,2); elseif($ton==0&&$tar==0&&$old['tonnage_kg']===null) $fret=(float)$old['fret']; else $fret=0.0;   // fret = tonnage (kg) x tarif (Ar/kg) ; ancien fret conservé tant que le tonnage n'est pas saisi
+          if($av>$fret+0.001) throw new Exception('Déplacement '.$old['ordre'].' : l\'avance ('.nb($av).') dépasse le fret facturé ('.nb($fret).')');
+          if($av>0&&!$sid[$eid]) throw new Exception('Déplacement '.$old['ordre'].' : choisissez la société (ou Autre) qui verse l\'avance');
+          Database::run('UPDATE transport_etapes SET deplacement=?,gasoil=?,docker=?,tonnage_kg=?,tarif_kg=?,fret=?,avance=?,fret_paye=?,echeance=?,lieu_chargement=?,societe_id=?,lieu_dechargement=? WHERE id=?',[$m('deplacement'),$m('gasoil'),$m('docker'),$ton>0?$ton:null,$tar>0?$tar:null,$fret,$av,$av,($e['echeance']??'')?:null,$lc,$sid[$eid],$ld,(int)$eid]);
+          self::ajusterAvance($id,(int)$eid,(int)$old['ordre'],$av,$old['avance_caisse_id'],$uid);
         } else Database::run('UPDATE transport_etapes SET lieu_chargement=?,societe_id=?,lieu_dechargement=? WHERE id=?',[$lc,$sid[$eid],$ld,(int)$eid]); } }); }
+  // L'avance du client est remise en espèces au convoyeur : entrée immédiate dans sa caisse de déplacement (une seule ligne par déplacement, ajustée si le montant change)
+  private static function ajusterAvance($vid,$eid,$ordre,$av,$cid,$uid){
+    if($av>0){ $motif='Avance client — déplacement '.$ordre;
+      if($cid) Database::run("UPDATE transport_caisse SET montant=?,motif=? WHERE id=? AND voyage_id=? AND type='encaissement'",[$av,$motif,$cid,$vid]);
+      else { $c=Database::run("INSERT INTO transport_caisse(voyage_id,type,montant,motif,date_heure,user_id) VALUES(?,'encaissement',?,?,NOW(),?)",[$vid,$av,$motif,$uid]); Database::run('UPDATE transport_etapes SET avance_caisse_id=? WHERE id=?',[$c,$eid]); } }
+    elseif($cid){ Database::run("DELETE FROM transport_caisse WHERE id=? AND voyage_id=? AND type='encaissement'",[$cid,$vid]); Database::run('UPDATE transport_etapes SET avance_caisse_id=NULL WHERE id=?',[$eid]); }
+    $v=Database::one('SELECT convoyeur_id FROM transport_voyages WHERE id=?',[$vid]); $s=self::sums($vid);
+    if(self::report($v['convoyeur_id'],$vid)+$s['remis']+$s['encaisse']-$s['depense']-$s['retour']<-0.001) throw new Exception('Avance non modifiable : la caisse du convoyeur deviendrait négative (des dépenses ont déjà été saisies)'); }
   static function addEtape($id){ Database::tx(function() use($id){ self::open($id); $n=Database::val('SELECT COALESCE(MAX(ordre),0)+1 FROM transport_etapes WHERE voyage_id=?',[$id]); Database::run('INSERT INTO transport_etapes(voyage_id,ordre) VALUES(?,?)',[$id,$n]); }); }
-  static function delEtape($id,$eid){ Database::tx(function() use($id,$eid){ self::open($id); Database::run('DELETE FROM transport_etapes WHERE id=? AND voyage_id=?',[$eid,$id]); }); }
+  static function delEtape($id,$eid){ Database::tx(function() use($id,$eid){ self::open($id);
+      if((float)Database::val('SELECT avance FROM transport_etapes WHERE id=? AND voyage_id=?',[$eid,$id])>0) throw new Exception('Mettez d\'abord l\'avance à 0 avant de supprimer ce déplacement'); Database::run('DELETE FROM transport_etapes WHERE id=? AND voyage_id=?',[$eid,$id]); }); }
   static function remise($id,$m,$uid){ $m=round($m,2); if($m<=0) throw new Exception('Montant invalide');
     Tx::both(function() use($id,$m,$uid){ $v=self::open($id);
       if(Caisse::solde('especes')<$m-0.001) throw new Exception('Solde insuffisant en caisse espèces : '.nb(Caisse::solde('especes')));
@@ -76,11 +90,12 @@ class Voyage {
         $cash=!empty($ti[$e['societe_id']]['occasionnel']);
         $txt=mb_substr("Transport $lib — étape ".$e['ordre'].' ('.($e['lieu_chargement']?:'?').' → '.($e['lieu_dechargement']?:'?').')',0,200);
         if($cash){
-          Database::run("INSERT INTO transport_caisse(voyage_id,type,montant,motif,date_heure,user_id) VALUES(?,'encaissement',?,?,NOW(),?)",[$id,$e['fret'],mb_substr("Fret encaissé (Autre) — étape ".$e['ordre'],0,190),$uid]);
+          if($e['fret']-$e['avance']>0.001) Database::run("INSERT INTO transport_caisse(voyage_id,type,montant,motif,date_heure,user_id) VALUES(?,'encaissement',?,?,NOW(),?)",[$id,round($e['fret']-$e['avance'],2),mb_substr("Fret encaissé (Autre) — étape ".$e['ordre'].($e['avance']>0?' (solde après avance)':''),0,190),$uid]);
           Database::run("INSERT INTO transport_paiements(etape_id,date,montant,mode,user_id) VALUES(?,CURDATE(),?,'especes',?)",[$e['id'],$e['fret'],$uid]);
           Database::run('UPDATE transport_etapes SET fret_paye=fret WHERE id=?',[$e['id']]);
         } else {
-          $tid=Gestion::run("INSERT INTO transactions(type,date,tiers_id,montant,paye,echeance,libelle) VALUES('vente',?,?,?,0,?,?)",[$v['date'],$e['societe_id'],$e['fret'],$e['echeance']?:null,$txt]);
+          $tid=Gestion::run("INSERT INTO transactions(type,date,tiers_id,montant,paye,echeance,libelle) VALUES('vente',?,?,?,?,?,?)",[$v['date'],$e['societe_id'],$e['fret'],$e['avance'],$e['echeance']?:null,$txt]);
+          if($e['avance']>0) Gestion::run("INSERT INTO paiements(transaction_id,date,montant,mode) VALUES(?,CURDATE(),?,'especes')",[$tid,$e['avance']]);   // avance déjà reçue par le convoyeur (déjà dans sa caisse de déplacement)
           Database::run('UPDATE transport_etapes SET transaction_id=? WHERE id=?',[$tid,$e['id']]);
         } }
       Database::run("UPDATE transport_voyages SET statut='valide',valide_par=?,valide_le=NOW() WHERE id=?",[$uid,$id]); }); }
@@ -95,6 +110,13 @@ class Voyage {
     $r=Database::all("SELECT k.*,w.date vdate,w.id vid,w.convoyeur_id cv FROM transport_caisse k JOIN transport_voyages w ON w.id=k.voyage_id$w ORDER BY k.date_heure DESC,k.id DESC LIMIT 60");
     $n=self::userNames(array_column($r,'cv')); $out=[];
     foreach($r as $x){ $x['voyage']=self::numero(['id'=>$x['vid'],'date'=>$x['vdate']]); $x['convoyeur']=$n[$x['cv']]??'?'; $out[]=$x; } return $out; }
+  // Caisse de déplacement : voyages d'un convoyeur (du plus récent au plus ancien) et mouvements d'un seul voyage
+  static function voyagesDe($cv){ $r=Database::all('SELECT id,date,statut FROM transport_voyages WHERE convoyeur_id=? ORDER BY id DESC',[(int)$cv]); foreach($r as &$v) $v['numero']=self::numero($v); return $r; }
+  static function caisseVoyage($vid,$cv){ $v=Database::one('SELECT * FROM transport_voyages WHERE id=? AND convoyeur_id=?',[(int)$vid,(int)$cv]); if(!$v) return null;
+    $v['numero']=self::numero($v); $v['lignes']=Database::all('SELECT * FROM transport_caisse WHERE voyage_id=? ORDER BY date_heure,id',[$v['id']]);
+    $n=self::userNames(array_column($v['lignes'],'user_id')); foreach($v['lignes'] as &$l) $l['auteur']=$n[$l['user_id']]??'?'; unset($l);
+    $s=self::sums($v['id']); $v['report']=self::report($cv,$v['id']); $v['remis']=(float)$s['remis']; $v['encaisse']=(float)$s['encaisse']; $v['depense']=(float)$s['depense']; $v['retour']=(float)$s['retour'];
+    $v['solde']=$v['report']+$v['remis']+$v['encaisse']-$v['depense']-$v['retour']; return $v; }
   static function retour($cv,$m,$uid){ $m=round($m,2); if($m<=0) throw new Exception('Montant invalide');
     if(!Gestion::val("SELECT id FROM users WHERE id=? AND role='convoyeur'",[$cv])) throw new Exception('Convoyeur introuvable');
     Tx::both(function() use($cv,$m,$uid){
@@ -105,6 +127,7 @@ class Voyage {
   static function supprimer($id,$uid){
     Tx::both(function() use($id,$uid){ $v=self::open($id); $lib=self::numero($v);
       if(Database::val("SELECT COUNT(*) FROM transport_caisse WHERE voyage_id=? AND type IN ('depense','retour')",[$id])) throw new Exception('Suppression impossible : des dépenses ou un retour d\'argent ont été saisis. Validez le voyage à la place.');
+      if((float)Database::val('SELECT COALESCE(SUM(avance),0) FROM transport_etapes WHERE voyage_id=?',[$id])>0.001) throw new Exception('Suppression impossible : une avance client a été encaissée par le convoyeur. Mettez les avances à 0 ou validez le voyage.');
       $remis=(float)Database::val("SELECT COALESCE(SUM(montant),0) FROM transport_caisse WHERE voyage_id=? AND type='remise'",[$id]);
       if($remis>0.001) Caisse::move('entree',$remis,"Brouillon $lib supprimé : remise rendue",$uid);
       Database::run('DELETE FROM transport_caisse WHERE voyage_id=?',[$id]); Database::run('DELETE FROM transport_etapes WHERE voyage_id=?',[$id]); Database::run('DELETE FROM transport_voyages WHERE id=?',[$id]); }); }

@@ -12,7 +12,7 @@ class VoyageController extends Controller {
         elseif($a==='depense') Voyage::depense($id,(float)$_POST['montant'],$this->post('motif'),$this->post('date_heure'),$u['id']);
         elseif($a==='valider'&&$adm){ Voyage::valider($id,$u['id']); $this->redirect('voyage/bilan',['id'=>$id]); }
         elseif($a==='supprimer'&&$adm){ Voyage::supprimer($id,$u['id']); $this->redirect('voyage/index'); }
-        else { Voyage::saveEtapes($id,$_POST['e']??[],$adm);
+        else { Voyage::saveEtapes($id,$_POST['e']??[],$adm,$u['id']);
           if(isset($_POST['del'])) Voyage::delEtape($id,(int)$_POST['del']); elseif($a==='add') Voyage::addEtape($id); }
         $this->redirect('voyage/voir',['id'=>$id]);
       }catch(Throwable $e){ $err=$this->errMsg($e); } }
