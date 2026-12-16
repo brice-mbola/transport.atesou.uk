@@ -1,0 +1,44 @@
+# MODÈLE de référence : ce que chaque service web de l'application ATESOU doit recevoir.
+# Ne remplace PAS votre compose.yaml : comparez, puis ajoutez ce qui manque.
+# ATTENTION : les noms des variables des comptes en lecture seule (web) sont à aligner sur ceux déjà utilisés dans votre compose.yaml.
+# Les mots de passe viennent du fichier .env (voir env.atesou.example), jamais de Git.
+services:
+  web:                      # admin.atesou.uk (Actionnaires)  -> ./www
+    volumes: ["./www:/var/www/html"]
+    environment:
+      ACTIONNAIRES_DB_HOST: db
+      ACTIONNAIRES_DB_NAME: actionnaires
+      ACTIONNAIRES_DB_USER: actionnaires_user
+      ACTIONNAIRES_DB_PASSWORD: ${ACTIONNAIRES_DB_PASSWORD}
+      GESTION_DB_HOST: db
+      GESTION_DB_NAME: gestion
+      GESTION_DB_USER: gestion_readonly
+      GESTION_DB_PASSWORD: ${GESTION_READONLY_PASSWORD}
+      TRANSPORT_DB_NAME: transport
+      TRANSPORT_DB_USER: transport_readonly
+      TRANSPORT_DB_PASSWORD: ${TRANSPORT_READONLY_PASSWORD}
+      APP_TZ: Indian/Antananarivo
+  web2:                     # gestion.atesou.uk (Rizerie gestion) -> ./www2
+    volumes: ["./www2:/var/www/html"]
+    environment:
+      MYSQL_HOST: db
+      MYSQL_DATABASE: gestion
+      MYSQL_USER: gestionuser
+      MYSQL_PASSWORD: ${GESTION_DB_PASSWORD}
+      EMPLOYES_DB_NAME: employes
+      EMPLOYES_DB_USER: employesuser
+      EMPLOYES_DB_PASSWORD: ${EMPLOYES_DB_PASSWORD}
+  web3:                     # transport.atesou.uk (Rizerie transport) -> ./www3
+    volumes: ["./www3:/var/www/html"]
+    networks: [webnet, traccar_proxy]   # traccar_proxy seulement pour le Suivi GPS
+    environment:
+      MYSQL_HOST: db
+      MYSQL_DATABASE: gestion
+      MYSQL_USER: gestionuser
+      MYSQL_PASSWORD: ${GESTION_DB_PASSWORD}
+      TRANSPORT_DB_NAME: transport
+      TRANSPORT_DB_USER: transportuser
+      TRANSPORT_DB_PASSWORD: ${TRANSPORT_DB_PASSWORD}
+      TRACCAR_API_URL: ${TRACCAR_API_URL}
+      TRACCAR_API_USER: ${TRACCAR_API_USER}
+      TRACCAR_API_PASSWORD: ${TRACCAR_API_PASSWORD}

@@ -5,11 +5,12 @@
 #    (rien)       installation neuve : refuse de continuer si des tables existent déjà
 #    --reset      tout effacer et réinstaller à zéro (sauvegarde automatique avant)
 #    --code-only  mise à jour du code uniquement (aucune base touchée)
+#    --upgrade    mise à niveau 1.0 -> 1.1 -> 1.2 -> 1.2.1 : sauvegarde, une seule opération sur la base gestion, puis code (données conservées)
 # =============================================================================
 set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODE=install; STACK=/srv/docker/apache-php-mysql
-for a in "$@"; do case "$a" in --reset) MODE=reset;; --code-only) MODE=code;; *) STACK="$a";; esac; done
+for a in "$@"; do case "$a" in --reset) MODE=reset;; --code-only) MODE=code;; --upgrade) MODE=upgrade;; *) STACK="$a";; esac; done
 say(){ printf '\n== %s\n' "$*"; }
 die(){ printf '\nERREUR : %s\n' "$*" >&2; exit 1; }
 command -v docker >/dev/null || die "Docker est introuvable."
@@ -45,6 +46,60 @@ finish_code(){
   if [ "$(id -u)" = 0 ]; then chown -R www-data:www-data www2 www3; else echo "(non-root : pensez à : sudo chown -R www-data:www-data www2 www3)"; fi
 }
 
+if [ "$MODE" = upgrade ]; then
+  say "Mise à niveau vers la version $(cat "$SRC/VERSION") (données conservées)"
+  GP=$(envget GESTION_DB_PASSWORD); [ -n "$GP" ] || die "GESTION_DB_PASSWORD est absent de .env"
+  g(){ docker compose exec -T -e MYSQL_PWD="$GP" db mysql -u gestionuser gestion "$@"; }
+  docker compose up -d db >/dev/null
+  for i in $(seq 1 45); do g -N -B -e "SELECT 1" >/dev/null 2>&1 && break; sleep 2; [ "$i" = 45 ] && die "MySQL ne répond pas après 90 secondes : consultez 'docker compose logs db'. Rien n'a été modifié."; done
+  BK="${HOME:-/root}/gestion_avant_mise_a_niveau_$(date +%F_%H%M).sql"
+  docker compose exec -T -e MYSQL_PWD="$GP" db mysqldump -u gestionuser --single-transaction --no-tablespaces gestion > "$BK" || die "La sauvegarde a échoué : arrêt, rien n'a été modifié."
+  tail -1 "$BK" | grep -q "Dump completed" || die "La sauvegarde est incomplète : arrêt, rien n'a été modifié."
+  echo "Sauvegarde : $BK"
+  V=$(g -N -B -e "SELECT valeur FROM parametres WHERE cle='version'" 2>/dev/null || true)
+  if [ -z "$V" ]; then g < "$SRC/database/upgrade_1_1.sql"; echo "Base gestion mise à niveau (1.0.0 -> 1.1.0)."; V=1.1.0; fi
+  if [ "$V" = "1.1.0" ]; then
+    g < "$SRC/database/upgrade_1_2.sql"; echo "Base gestion mise à niveau (1.1.0 -> 1.2.0) : catégories de clients et fournisseurs."
+    RP=$(envget MYSQL_ROOT_PASSWORD)   # les clients déjà utilisés par le site transport passent en catégorie « Transport »
+    if [ -n "$RP" ]; then docker compose exec -T -e MYSQL_PWD="$RP" db mysql -u root -e "UPDATE gestion.tiers SET categorie='transport' WHERE type='client' AND occasionnel=0 AND id IN (SELECT societe_id FROM transport.transport_etapes WHERE societe_id IS NOT NULL)" && echo "Clients du transport classés en catégorie Transport." || echo "ATTENTION : clients du transport non classés automatiquement : modifiez leur catégorie dans Clients et fournisseurs."
+    else echo "ATTENTION : MYSQL_ROOT_PASSWORD absent de .env : choisissez la catégorie Transport pour les clients du transport (Clients et fournisseurs > Modifier)."; fi
+  else echo "Base gestion déjà en version $V : aucune modification."; fi
+  # base transport : colonnes tonnage / tarif / avance (transport 1.2), appliquées une seule fois
+  TP=$(envget TRANSPORT_DB_PASSWORD)
+  if [ -n "$TP" ] && [ -f "$SRC/database/upgrade_transport_1_2.sql" ]; then
+    t(){ docker compose exec -T -e MYSQL_PWD="$TP" db mysql -u transportuser transport "$@"; }
+    NC=$(t -N -B -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='transport' AND table_name='transport_etapes' AND column_name='tonnage_kg'" 2>/dev/null || echo x)
+    if [ "$NC" = "0" ]; then
+      BT="${HOME:-/root}/transport_avant_mise_a_niveau_$(date +%F_%H%M).sql"
+      docker compose exec -T -e MYSQL_PWD="$TP" db mysqldump -u transportuser --single-transaction --no-tablespaces transport > "$BT" || die "La sauvegarde de la base transport a échoué : arrêt."
+      tail -1 "$BT" | grep -q "Dump completed" || die "La sauvegarde de la base transport est incomplète : arrêt."
+      echo "Sauvegarde transport : $BT"; t < "$SRC/database/upgrade_transport_1_2.sql"; echo "Base transport mise à niveau (tonnage, tarif, avance)."
+    elif [ "$NC" = "1" ]; then echo "Base transport déjà à jour."; else echo "ATTENTION : base transport illisible ($NC) : mise à niveau non faite."; fi
+  fi
+  # module GPS Traccar (transport 1.2.3) : table transport_gps_devices, créée une seule fois (la base transport est sauvegardée avant)
+  if [ -n "$TP" ] && [ -f "$SRC/database/upgrade_transport_gps.sql" ]; then
+    t(){ docker compose exec -T -e MYSQL_PWD="$TP" db mysql -u transportuser transport "$@"; }
+    NG=$(t -N -B -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='transport' AND table_name='transport_gps_devices'" 2>/dev/null || echo x)
+    if [ "$NG" = "0" ]; then
+      BG="${HOME:-/root}/transport_avant_gps_$(date +%F_%H%M).sql"
+      docker compose exec -T -e MYSQL_PWD="$TP" db mysqldump -u transportuser --single-transaction --no-tablespaces transport > "$BG" || die "La sauvegarde de la base transport a échoué : arrêt."
+      tail -1 "$BG" | grep -q "Dump completed" || die "La sauvegarde de la base transport est incomplète : arrêt."
+      echo "Sauvegarde transport : $BG"; t < "$SRC/database/upgrade_transport_gps.sql"; echo "Base transport : module GPS ajouté (table transport_gps_devices)."
+    elif [ "$NG" = "1" ]; then echo "Module GPS : table déjà présente."; else echo "ATTENTION : base transport illisible ($NG) : module GPS non installé."; fi
+    if ! grep -q "TRACCAR_API_URL" docker-compose*.yml 2>/dev/null; then echo "GPS : définissez TRACCAR_API_URL, TRACCAR_API_USER et TRACCAR_API_PASSWORD pour le service web3 (voir README, section 1.2.4) ; sans cela la page Suivi GPS affiche « Service GPS indisponible »."; fi
+  fi
+  # avances de clients déjà validées (transport) : conversion en correction de solde, sans double compte de caisse (idempotent)
+  RP=$(envget MYSQL_ROOT_PASSWORD)
+  if [ -n "$RP" ] && [ -f "$SRC/database/upgrade_avance_1_2_3.sql" ]; then
+    AV=$(docker compose exec -T -e MYSQL_PWD="$RP" db mysql -u root -N -B < "$SRC/database/upgrade_avance_1_2_3.sql" 2>&1 | tail -1)
+    case "$AV" in ''|*[!0-9]*) echo "ATTENTION : conversion des avances transport non confirmée ($AV).";; 0) echo "Avances transport : rien à convertir.";; *) echo "Avances transport converties sans double compte de caisse : $AV.";; esac
+  else echo "ATTENTION : MYSQL_ROOT_PASSWORD absent de .env : conversion des avances de transport non faite (voir database/upgrade_avance_1_2_3.sql)."; fi
+  deploy_code gestion www2; deploy_code transport www3; finish_code
+  docker compose up -d >/dev/null; sleep 5
+  echo "Contrôle des connexions :"; docker compose exec -T web2 php /var/www/html/bin/check.php; docker compose exec -T web3 php /var/www/html/bin/check.php
+  say "Terminé : version $(cat "$SRC/VERSION") en service."; exit 0
+fi
+
 if [ "$MODE" = code ]; then
   say "2/2 Mise à jour du code (bases inchangées)"
   deploy_code gestion www2; deploy_code transport www3; finish_code
@@ -68,6 +123,9 @@ say "4/7 Bases de données"
 N=$(q "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema IN ('gestion','transport','employes');")
 if [ "$N" -gt 0 ]; then
   [ "$MODE" = reset ] || die "Des tables existent déjà ($N). Pour tout réinstaller à zéro : sudo bash install.sh --reset  (une sauvegarde est faite avant). Pour mettre à jour le code seulement : --code-only."
+  if [ -n "$(q "SELECT schema_name FROM information_schema.schemata WHERE schema_name='actionnaires';")" ] && [ "${FORCE_RESET_WITH_ACTIONNAIRES:-}" != 1 ]; then
+    die "Une base 'actionnaires' existe (site admin.atesou.uk). Ses apports, retraits, dividendes et charges sont liés à gestion.caisse : effacer gestion la rendrait incohérente. Sauvegardez-la et décidez d'abord de son sort. Pour forcer malgré tout : FORCE_RESET_WITH_ACTIONNAIRES=1 sudo -E bash install.sh --reset"
+  fi
   EXIST=$(q "SELECT GROUP_CONCAT(schema_name SEPARATOR ' ') FROM information_schema.schemata WHERE schema_name IN ('gestion','transport','employes');")
   BK="${HOME:-/root}/rizerie_sauvegarde_$(date +%F_%H%M).sql"
   docker compose exec -T -e MYSQL_PWD="$RP" db mysqldump -u root --single-transaction --no-tablespaces --databases $EXIST > "$BK"

@@ -12,3 +12,6 @@ Le site transport lit la base `gestion` (classe `app/Core/Gestion.php`). La base
 
 ## Remarque sur install.sh
 `install.sh` attend le paquet complet (`gestion/` + `transport/` + `database/` côte à côte). Pour l'utiliser, reconstituer ce paquet avec le code du dépôt gestion.atesou.uk dans `gestion/`.
+
+## Déploiement de l'application ATESOU complète
+Les trois dépôts (admin, gestion, transport) se déploient ensemble avec `atesou-stack/atesou-deploy.sh` : voir [atesou-stack/README-ATESOU.md](atesou-stack/README-ATESOU.md).
