@@ -86,8 +86,15 @@ if [ "$MODE" = upgrade ]; then
       tail -1 "$BG" | grep -q "Dump completed" || die "La sauvegarde de la base transport est incomplète : arrêt."
       echo "Sauvegarde transport : $BG"; t < "$SRC/database/upgrade_transport_gps.sql"; echo "Base transport : module GPS ajouté (table transport_gps_devices)."
     elif [ "$NG" = "1" ]; then echo "Module GPS : table déjà présente."; else echo "ATTENTION : base transport illisible ($NG) : module GPS non installé."; fi
-    if ! grep -q "TRACCAR_API_URL" docker-compose*.yml 2>/dev/null; then echo "GPS : définissez TRACCAR_API_URL, TRACCAR_API_USER et TRACCAR_API_PASSWORD pour le service web3 (voir README, section 1.2.4) ; sans cela la page Suivi GPS affiche « Service GPS indisponible »."; fi
+    if ! grep -qs "TRACCAR_API_URL" docker-compose*.y*ml compose.y*ml 2>/dev/null; then echo "GPS : définissez TRACCAR_API_URL, TRACCAR_API_USER et TRACCAR_API_PASSWORD pour le service web3 (voir README, section 1.2.4) ; sans cela la page Suivi GPS affiche « Service GPS indisponible »."; fi
   fi
+  # 1.2.5 : e-mail personnel des utilisateurs (base gestion) et journal des e-mails aux convoyeurs (base transport), idempotents
+  if [ -f "$SRC/database/upgrade_email_1_2_5.sql" ]; then g < "$SRC/database/upgrade_email_1_2_5.sql" && echo "Base gestion : colonne e-mail des utilisateurs prête."; fi
+  TP2=$(envget TRANSPORT_DB_PASSWORD)
+  if [ -n "$TP2" ] && [ -f "$SRC/database/upgrade_transport_mail.sql" ]; then
+    docker compose exec -T -e MYSQL_PWD="$TP2" db mysql -u transportuser transport < "$SRC/database/upgrade_transport_mail.sql" && echo "Base transport : journal des e-mails prêt."
+  fi
+  if ! grep -qs "SMTP_HOST" docker-compose*.y*ml compose.y*ml 2>/dev/null; then echo "E-mails : définissez SMTP_HOST (ex. mail), SMTP_PORT (ex. 1025) et MAIL_FROM pour le service web3 pour activer l'envoi au convoyeur (voir README, section 1.2.5). Sans SMTP_HOST, rien n'est envoyé et rien ne bloque."; fi
   # avances de clients déjà validées (transport) : conversion en correction de solde, sans double compte de caisse (idempotent)
   RP=$(envget MYSQL_ROOT_PASSWORD)
   if [ -n "$RP" ] && [ -f "$SRC/database/upgrade_avance_1_2_3.sql" ]; then

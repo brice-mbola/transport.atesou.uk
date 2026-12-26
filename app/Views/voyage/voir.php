@@ -1,7 +1,7 @@
 <?php $br=$v['statut']==='brouillon'; $edm=$adm&&$br;
 $in=function($e,$k,$t,$can){ if($can) echo '<input type="'.$t.'" '.($t==='number'?'step="0.01" min="0" style="width:110px" ':'').'name="e['.$e['id'].']['.$k.']" value="'.h($e[$k]).'">'; else echo h($t==='number'?nb($e[$k]):$e[$k]); };
 $budget=0; foreach($v['etapes'] as $e) $budget+=$e['deplacement']+$e['gasoil']+$e['docker']; ?>
-<h2><?=h($v['numero'])?> <small>(<?=$br?'brouillon':'validé'?>)</small><?php if($adm): ?> <a href="<?=h(u('voyage/bilan',['id'=>$v['id']]))?>" class="noprint">Bilan</a><?php endif; ?> <a href="<?=h(u('voyage/index'))?>" class="noprint">Retour</a></h2>
+<h2><?=h($v['numero'])?> <small>(<?=$br?'brouillon':'validé'?>)</small><?php if($adm): ?> <a href="<?=h(u('voyage/bilan',['id'=>$v['id']]))?>" class="noprint">Bilan</a><?php endif; ?> <a href="<?=h(u('voyage/ticket',['id'=>$v['id']]))?>" class="noprint" target="_blank">Ticket 50 mm</a> <a href="<?=h(u('voyage/index'))?>" class="noprint">Retour</a></h2>
 <?php if($err): ?><div class="err"><?=h($err)?></div><?php endif; ?>
 <div class="card"><?php if($v['photo']): ?><img src="uploads/camions/<?=h($v['photo'])?>" alt="" style="float:right;max-height:90px;border-radius:6px"><?php endif; ?>
 <?php if($edm): ?><form method="post"><input type="hidden" name="act" value="header"><input type="date" name="date" value="<?=h($v['date'])?>" required>

@@ -42,3 +42,22 @@ services:
       TRACCAR_API_URL: ${TRACCAR_API_URL}
       TRACCAR_API_USER: ${TRACCAR_API_USER}
       TRACCAR_API_PASSWORD: ${TRACCAR_API_PASSWORD}
+      SMTP_HOST: mail                 # e-mails au convoyeur (1.2.5) ; vide = rien n'est envoyé
+      SMTP_PORT: 1025
+      MAIL_FROM: no-reply@atesou.uk
+  mail:                     # Mailpit : reçoit les e-mails des applications et les relaie vers Gmail
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    networks: [webnet]
+    ports: ["192.168.22.45:8025:8025"]   # interface web : réseau local seulement
+    volumes: ["mailpit_data:/data"]
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_SMTP_RELAY_HOST: smtp.gmail.com
+      MP_SMTP_RELAY_PORT: 587
+      MP_SMTP_RELAY_AUTH: plain
+      MP_SMTP_RELAY_USERNAME: ${GMAIL_USER}
+      MP_SMTP_RELAY_PASSWORD: ${GMAIL_APP_PASSWORD}
+      MP_SMTP_RELAY_ALL: "true"
+volumes:
+  mailpit_data:

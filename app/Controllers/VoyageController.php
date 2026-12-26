@@ -8,9 +8,9 @@ class VoyageController extends Controller {
     if(!Voyage::find($id,$u)) $this->redirect('voyage/index');
     if($this->isPost()){ try{ $a=$_POST['act']??'save';
         if($a==='header'&&$adm) Voyage::updateHeader($id,$_POST);
-        elseif($a==='remise'&&$adm) Voyage::remise($id,(float)$_POST['montant'],$u['id']);
+        elseif($a==='remise'&&$adm){ Voyage::remise($id,(float)$_POST['montant'],$u['id']); $this->flash(Notify::remise($id,(float)$_POST['montant'],$u['id'])); }
         elseif($a==='depense') Voyage::depense($id,(float)$_POST['montant'],$this->post('motif'),$this->post('date_heure'),$u['id']);
-        elseif($a==='valider'&&$adm){ Voyage::valider($id,$u['id']); $this->redirect('voyage/bilan',['id'=>$id]); }
+        elseif($a==='valider'&&$adm){ Voyage::valider($id,$u['id']); $this->flash(Notify::valide($id,$u['id'])); $this->redirect('voyage/bilan',['id'=>$id]); }
         elseif($a==='supprimer'&&$adm){ Voyage::supprimer($id,$u['id']); $this->redirect('voyage/index'); }
         else { Voyage::saveEtapes($id,$_POST['e']??[],$adm,$u['id']);
           if(isset($_POST['del'])) Voyage::delEtape($id,(int)$_POST['del']); elseif($a==='add') Voyage::addEtape($id); }
@@ -18,6 +18,8 @@ class VoyageController extends Controller {
       }catch(Throwable $e){ $err=$this->errMsg($e); } }
     $v=Voyage::find($id,$u); if(!$v) $this->redirect('voyage/index');
     $this->render('voyage/voir',['v'=>$v,'err'=>$err,'adm'=>$adm,'socs'=>Voyage::societes(),'camions'=>Camion::actifs(),'convoyeurs'=>Voyage::convoyeurs()]); }
+  function ticket(){ $v=Voyage::bilan((int)($_GET['id']??0),Auth::user()); if(!$v){ http_response_code(404); exit('Voyage introuvable'); }
+    include ROOT.'/app/Views/voyage/ticket.php'; }
   function bilan(){ if(!Auth::can([])){ http_response_code(403); $this->render('error',['msg'=>'Réservé à l\'administrateur.']); return; }
     $v=Voyage::bilan((int)($_GET['id']??0),Auth::user()); if(!$v) $this->redirect('voyage/index'); $this->render('voyage/bilan',['v'=>$v]); }
 }

@@ -18,3 +18,7 @@ services:
       TRANSPORT_DB_NAME: transport
       TRANSPORT_DB_USER: transportuser
       TRANSPORT_DB_PASSWORD: ${TRANSPORT_DB_PASSWORD}
+      # e-mails au convoyeur (1.2.5) : Mailpit (conteneur « mail ») ; sans SMTP_HOST rien n'est envoyé
+      SMTP_HOST: mail
+      SMTP_PORT: 1025
+      MAIL_FROM: no-reply@atesou.uk
