@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Installation de la gestion de rizerie en UNE commande (gestion + transport + employés)
-#  Usage :   sudo bash install.sh [--reset | --code-only] [dossier_du_docker-compose]
+#  Usage :   sudo bash install.sh [--reset | --code-only] [--only gestion|transport] [dossier_du_docker-compose]
+#    --only X     (avec --upgrade ou --code-only) ne déploie que le code de gestion OU de transport ;
+#                 les bases sont quand même mises à niveau (opérations additives, idempotentes, sauvegardées)
 #    (rien)       installation neuve : refuse de continuer si des tables existent déjà
 #    --reset      tout effacer et réinstaller à zéro (sauvegarde automatique avant)
 #    --code-only  mise à jour du code uniquement (aucune base touchée)
@@ -9,8 +11,10 @@
 # =============================================================================
 set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODE=install; STACK=/srv/docker/apache-php-mysql
-for a in "$@"; do case "$a" in --reset) MODE=reset;; --code-only) MODE=code;; --upgrade) MODE=upgrade;; *) STACK="$a";; esac; done
+MODE=install; STACK=/srv/docker/apache-php-mysql; ONLY=""
+while [ $# -gt 0 ]; do case "$1" in --reset) MODE=reset;; --code-only) MODE=code;; --upgrade) MODE=upgrade;; --only) ONLY="${2:-}"; shift;; *) STACK="$1";; esac; shift; done
+case "$ONLY" in ""|gestion|transport) ;; *) echo "ERREUR : --only attend 'gestion' ou 'transport'." >&2; exit 1;; esac
+[ -z "$ONLY" ] || [ "$MODE" = upgrade ] || [ "$MODE" = code ] || { echo "ERREUR : --only s'utilise avec --upgrade ou --code-only." >&2; exit 1; }
 say(){ printf '\n== %s\n' "$*"; }
 die(){ printf '\nERREUR : %s\n' "$*" >&2; exit 1; }
 command -v docker >/dev/null || die "Docker est introuvable."
@@ -41,6 +45,10 @@ ask_company(){
 write_config(){ ask_company; local e="${ENT:-Ma rizerie}" a="${ADR:-}" t="${TEL:-}" d="${DEV:-}"
   e=${e//\'/\\\'}; a=${a//\'/\\\'}; t=${t//\'/\\\'}; d=${d//\'/\\\'}
   printf "<?php\nreturn ['entreprise'=>'%s','adresse'=>'%s','telephone'=>'%s','devise'=>'%s'];\n" "$e" "$a" "$t" "$d" > "$1"; }
+deploy_sel(){   # --only : un seul des deux sites ; sinon les deux
+  [ "$ONLY" = transport ] || deploy_code gestion www2
+  [ "$ONLY" = gestion ] || deploy_code transport www3
+}
 finish_code(){
   mkdir -p www2/uploads/tiers www2/uploads/employes www3/uploads/camions
   if [ "$(id -u)" = 0 ]; then chown -R www-data:www-data www2 www3; else echo "(non-root : pensez à : sudo chown -R www-data:www-data www2 www3)"; fi
@@ -101,15 +109,15 @@ if [ "$MODE" = upgrade ]; then
     AV=$(docker compose exec -T -e MYSQL_PWD="$RP" db mysql -u root -N -B < "$SRC/database/upgrade_avance_1_2_3.sql" 2>&1 | tail -1)
     case "$AV" in ''|*[!0-9]*) echo "ATTENTION : conversion des avances transport non confirmée ($AV).";; 0) echo "Avances transport : rien à convertir.";; *) echo "Avances transport converties sans double compte de caisse : $AV.";; esac
   else echo "ATTENTION : MYSQL_ROOT_PASSWORD absent de .env : conversion des avances de transport non faite (voir database/upgrade_avance_1_2_3.sql)."; fi
-  deploy_code gestion www2; deploy_code transport www3; finish_code
+  deploy_sel; finish_code
   docker compose up -d >/dev/null; sleep 5
-  echo "Contrôle des connexions :"; docker compose exec -T web2 php /var/www/html/bin/check.php; docker compose exec -T web3 php /var/www/html/bin/check.php
+  echo "Contrôle des connexions :"; [ "$ONLY" = transport ] || docker compose exec -T web2 php /var/www/html/bin/check.php; [ "$ONLY" = gestion ] || docker compose exec -T web3 php /var/www/html/bin/check.php
   say "Terminé : version $(cat "$SRC/VERSION") en service."; exit 0
 fi
 
 if [ "$MODE" = code ]; then
   say "2/2 Mise à jour du code (bases inchangées)"
-  deploy_code gestion www2; deploy_code transport www3; finish_code
+  deploy_sel; finish_code
   docker compose up -d >/dev/null
   say "Terminé : code mis à jour."; exit 0
 fi
@@ -149,7 +157,7 @@ for pair in gestion:gestionuser:"$GP" transport:transportuser:"$TP" employes:emp
 done
 
 say "5/7 Code des sites (gestion -> www2, transport -> www3)"
-deploy_code gestion www2; deploy_code transport www3; finish_code
+deploy_sel; finish_code
 cp "$SRC/bin/rizerie-backup.sh" ./rizerie-backup.sh && chmod +x rizerie-backup.sh
 
 say "6/7 Connexion des conteneurs aux trois bases"

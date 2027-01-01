@@ -23,7 +23,7 @@ Vérifier que votre `compose.yaml` correspond à `compose.atesou.example.yaml` e
     ./atesou-deploy.sh --check          # contrôle seulement : dépôts, versions, paquets
     ./atesou-deploy.sh --pull           # met à jour les 3 dépôts (main) puis déploie tout
 
-Variantes : `./atesou-deploy.sh admin` (Actionnaires seul) ou `./atesou-deploy.sh rizerie` (gestion + transport).
+Variantes : `./atesou-deploy.sh admin` (Actionnaires seul) `./atesou-deploy.sh rizerie` (gestion + transport), `./atesou-deploy.sh gestion` (code de gestion seul) ou `./atesou-deploy.sh transport` (code de transport seul). Avec gestion ou transport seul, l'autre site n'est pas touché ; les bases sont quand même mises à niveau (opérations additives, sauvegardées avant).
 Options : `--base DIR` (dépôts, défaut `/srv/atesou`), `--compose DIR` (défaut `/srv/docker/apache-php-mysql`).
 
 ## Ce que fait le script
@@ -38,5 +38,5 @@ Les secrets (`.env`, `app/local.*.php`, sauvegardes) restent sur le serveur ; le
 
 ## Règles de version
 - Une branche par version, puis fusion dans `main` ; seul `main` est déployé.
-- Rizerie (gestion + transport) avance ensemble : voir `rizerie-commun/VERSION` dans le dépôt gestion.
+- gestion et transport ont chacun leur numérotation (gestion v1.2.3+, transport v1.2.4+), déployables séparément ; chaque version est marquée par un tag Git (`v1.2.3` dans gestion, `v1.2.4` dans transport). Le fichier `rizerie-commun/VERSION` reste l'étiquette du paquet commun.
 - Les zips `rizerie-vX.Y.Z.zip` et `actionnaires-atesou-vX-Y.zip` restent possibles (déploiement manuel) mais ne sont plus nécessaires.
