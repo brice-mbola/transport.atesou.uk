@@ -98,10 +98,18 @@ if [ "$MODE" = upgrade ]; then
   fi
   # 1.2.5 : e-mail personnel des utilisateurs (base gestion) et journal des e-mails aux convoyeurs (base transport), idempotents
   if [ -f "$SRC/database/upgrade_email_1_2_5.sql" ]; then g < "$SRC/database/upgrade_email_1_2_5.sql" && echo "Base gestion : colonne e-mail des utilisateurs prête."; fi
+  # 1.2.4 (gestion) / 1.2.5 (transport) : rôle chauffeur + lien utilisateur-employé, primes de voyage, droit de lecture des employés pour transport
+  if [ -f "$SRC/database/upgrade_employe_1_2_4.sql" ]; then g < "$SRC/database/upgrade_employe_1_2_4.sql" && echo "Base gestion : rôle chauffeur et lien utilisateur-employé prêts."; fi
   TP2=$(envget TRANSPORT_DB_PASSWORD)
   if [ -n "$TP2" ] && [ -f "$SRC/database/upgrade_transport_mail.sql" ]; then
     docker compose exec -T -e MYSQL_PWD="$TP2" db mysql -u transportuser transport < "$SRC/database/upgrade_transport_mail.sql" && echo "Base transport : journal des e-mails prêt."
   fi
+  if [ -n "$TP2" ] && [ -f "$SRC/database/upgrade_transport_primes.sql" ]; then
+    docker compose exec -T -e MYSQL_PWD="$TP2" db mysql -u transportuser transport < "$SRC/database/upgrade_transport_primes.sql" && echo "Base transport : primes de voyage prêtes (barème, équipe, paiements, journal)."
+  fi
+  RPG=$(envget MYSQL_ROOT_PASSWORD)
+  if [ -n "$RPG" ]; then docker compose exec -T -e MYSQL_PWD="$RPG" db mysql -u root -e "GRANT SELECT ON employes.employes TO 'transportuser'@'%'; FLUSH PRIVILEGES;" && echo "Transport peut lire la liste des employés (lecture seule)."
+  else echo "ATTENTION : MYSQL_ROOT_PASSWORD absent de .env : donnez à transportuser le droit SELECT sur employes.employes (sinon la liste des employés du voyage sera vide)."; fi
   if ! grep -qs "SMTP_HOST" docker-compose*.y*ml compose.y*ml 2>/dev/null; then echo "E-mails : définissez SMTP_HOST (ex. mail), SMTP_PORT (ex. 1025) et MAIL_FROM pour le service web3 pour activer l'envoi au convoyeur (voir README, section 1.2.5). Sans SMTP_HOST, rien n'est envoyé et rien ne bloque."; fi
   # avances de clients déjà validées (transport) : conversion en correction de solde, sans double compte de caisse (idempotent)
   RP=$(envget MYSQL_ROOT_PASSWORD)
@@ -155,6 +163,7 @@ for pair in gestion:gestionuser:"$GP" transport:transportuser:"$TP" employes:emp
   docker compose exec -T -e MYSQL_PWD="$pw" db mysql -u "$user" "$db" < "$SRC/database/$db.sql"
   echo "  $db : créée"
 done
+q "GRANT SELECT ON employes.employes TO 'transportuser'@'%'; FLUSH PRIVILEGES;"   # transport lit la liste des employés (primes de voyage)
 
 say "5/7 Code des sites (gestion -> www2, transport -> www3)"
 deploy_sel; finish_code

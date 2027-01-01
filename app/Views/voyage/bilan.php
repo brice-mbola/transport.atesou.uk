@@ -6,3 +6,4 @@
 <tr><th colspan="4">Total prévu</th><th colspan="3"><?=nb($v['budget'])?></th><th><?=nb($v['fret'])?></th><th><?=nb($v['fret_paye'])?></th></tr></table></div>
 <div class="card w"><h3>Caisse de déplacement : report <?=nb($v['report'])?> + remis <?=nb($v['remis'])?> − dépensé <?=nb($v['depense'])?> = <?=nb($v['solde'])?> reporté au prochain voyage</h3>
 <table><tr><th>Date et heure</th><th>Type</th><th>Motif</th><th>Somme</th></tr><?php foreach($v['lignes'] as $l): ?><tr><td><?=h($l['date_heure'])?></td><td><?=h(['remise'=>'Remise','depense'=>'Dépense','encaissement'=>'Fret encaissé','retour'=>'Retour à la caisse'][$l['type']]??$l['type'])?></td><td><?=h($l['motif'])?></td><td><?=nb($l['montant'])?></td></tr><?php endforeach; ?></table></div>
+<?php $eq=$v['equipe']; include ROOT.'/app/Views/voyage/_primes_resume.php'; ?>

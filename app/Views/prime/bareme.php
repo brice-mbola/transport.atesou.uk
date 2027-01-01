@@ -1,0 +1,6 @@
+<h2>Barème des primes de voyage</h2><?php if($err): ?><div class="err"><?=h($err)?></div><?php endif; ?><?php if($ok): ?><div class="card" style="border-color:#2f7d4f;background:#eaf6ee">Barème enregistré.</div><?php endif; ?>
+<form method="post" class="card"><p>Tarif de base par fonction, en <?=h(cfg('devise','Ar')?:'Ar')?>. Il est proposé à chaque affectation dans un brouillon de voyage. <b>Un changement s'applique aux nouvelles affectations seulement</b> : les primes déjà créées gardent leur montant.</p>
+<table><tr><th>Fonction</th><th>Prime de base</th><th>Dernière modification</th></tr>
+<?php foreach(Prime::fonctions() as $k=>$l): $i=$infos[$k]??null; ?><tr><td><?=h($l)?></td><td><input type="number" step="0.01" min="0" name="b[<?=$k?>]" value="<?=h($bareme[$k])?>" required></td><td><small><?=$i&&$i['maj_le']?h($i['maj_le']):'—'?></small></td></tr><?php endforeach; ?></table>
+<button>Enregistrer le barème</button></form>
+<div class="card w"><h3>Journal des primes</h3><table><tr><th>Date</th><th>Action</th><th>Détail</th><th>Par</th></tr><?php foreach($journal as $j): ?><tr><td><?=h($j['cree_le'])?></td><td><?=h($j['action'])?></td><td><?=h($j['detail'])?></td><td><?=h($j['auteur'])?></td></tr><?php endforeach; ?></table></div>

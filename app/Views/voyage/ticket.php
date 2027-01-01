@@ -25,6 +25,9 @@ hr{border:0;border-top:1px dashed #000;margin:5px 0}b{font-weight:700}
 <div class="r"><span>Argent remis</span><span><?=$n0($v['remis'])?></span></div>
 <?php if($v['encaisse']>0): ?><div class="r"><span>Encaissé</span><span><?=$n0($v['encaisse'])?></span></div><?php endif; ?>
 <div class="r"><span>Dépenses</span><span>-<?=$n0($v['depense'])?></span></div><hr>
+<?php $eqv=array_values(array_filter(Prime::visibles($v['equipe'],Auth::user()),function($q){ return !$q['annulee']; })); if($eqv): ?><b>Primes de voyage</b>
+<?php foreach($eqv as $q): ?><div><?=h(mb_substr($q['nom'],0,18))?> (<?=h($q['fonction_lib'])?>)</div><div class="r"><span>Prime</span><b><?=$n0($q['prime_finale'])?></b></div><div class="r"><span>Payé</span><span><?=$n0($q['net'])?></span></div><div class="r"><span>Reste</span><span><?=$n0($q['reste'])?></span></div>
+<?php endforeach; ?><hr><?php endif; ?>
 <div class="r big"><span>Solde caisse</span><span><?=$n0($v['solde'])?></span></div>
 <div class="c" style="font-size:11px">montants en <?=h($dev)?></div><hr>
 <?php if($v['statut']==='valide'): ?><div class="c">Validé</div><?php endif; ?>
