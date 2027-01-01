@@ -17,7 +17,7 @@ class Notify {
       $v=Voyage::bilan((int)$id,['role'=>'admin','id'=>$uid]); if(!$v||$v['statut']!=='valide') return null;
       $a=self::personne($uid); $dev=cfg('devise','Ar')?:'Ar'; $d=date('d/m/Y',strtotime($v['date']));
       $t="Bonjour {$v['convoyeur']},\n\nLe voyage {$v['numero']} du $d (camion {$v['immatriculation']}) a été validé".($a?" par {$a['nom']}":'').".\nLe détail est dans le PDF joint.\n\n"
-        .'Argent remis : '.nb($v['remis']).' '.$dev."\nSolde de votre caisse de déplacement : ".nb($v['solde']).' '.$dev."\n\nCordialement,\n".cfg('entreprise','Rizerie');
+        .'Argent remis : '.nb($v['remis']).' '.$dev."\nSolde de votre caisse de déplacement : ".nb($v['solde']).' '.$dev.self::textePrime($v,$dev)."\n\nCordialement,\n".cfg('entreprise','Rizerie');
       return self::envoyer($v['id'],'validation',$v['convoyeur_id'],'Voyage '.$v['numero'].' validé',$t,$uid,[['nom'=>'Voyage-'.$v['numero'].'.pdf','type'=>'application/pdf','data'=>self::pdf($v)]]);
     }catch(Throwable $e){ error_log('Notify::valide '.$e->getMessage()); return ['warn','E-mail non préparé : '.$e->getMessage()]; } }
   static function remise($id,$montant,$uid){ try{
@@ -26,6 +26,8 @@ class Notify {
         .'Solde de votre caisse de déplacement : '.nb($v['solde'])." $dev\n\nCordialement,\n".cfg('entreprise','Rizerie');
       return self::envoyer($v['id'],'remise',$v['convoyeur_id'],'Remise d\'argent — voyage '.$v['numero'],$t,$uid);
     }catch(Throwable $e){ error_log('Notify::remise '.$e->getMessage()); return ['warn','E-mail non préparé : '.$e->getMessage()]; } }
+  private static function textePrime($v,$dev){ $l=''; foreach(Prime::visibles($v['equipe']??[],['role'=>'convoyeur','id'=>$v['convoyeur_id']]) as $q){ if($q['annulee']) continue;
+      $l.="\nVotre prime de voyage ({$q['fonction_lib']}) : ".nb($q['prime_finale']).' '.$dev.' — payé : '.nb($q['net']).', reste : '.nb($q['reste']); } return $l; }
   // ---- PDF du bilan d'un voyage (A4)
   static function pdf($v){ $p=new SimplePdf(); $L=40; $R=555; $y=50; $dev=cfg('devise','Ar')?:'Ar';
     $p->text($L,$y,cfg('entreprise','Rizerie'),15,2); $y+=18; if(cfg('adresse')||cfg('telephone')){ $p->text($L,$y,trim(cfg('adresse').'  '.cfg('telephone')),9); $y+=12; }
@@ -46,6 +48,9 @@ class Notify {
     $p->text($L,$y,'Caisse de déplacement du convoyeur',11,2); $y+=6; $p->line($L,$y,$R,$y); $y+=13;
     foreach([['Report des voyages précédents',$v['report']],['Argent remis',$v['remis']],['Fret encaissé / avances',$v['encaisse']],['Dépenses',-$v['depense']],['Retours à la caisse de gestion',-$v['retour']]] as $r){ $p->text($L,$y,$r[0],9.5); $p->right($R,$y,nb($r[1]),9.5); $y+=13; }
     $p->line($L,$y,$R,$y); $y+=14; $p->text($L,$y,'Solde de la caisse (reporté au voyage suivant)',10,2); $p->right($R,$y,nb($v['solde']),10.5,true); $y+=24;
+    $eqv=array_values(array_filter(Prime::visibles($v['equipe']??[],['role'=>'convoyeur','id'=>$v['convoyeur_id']]),function($q){ return !$q['annulee']; }));
+    if($eqv){ if($y>740){ $p->page(); $y=50; } $p->text($L,$y,'Primes de voyage',11,2); $y+=6; $p->line($L,$y,$R,$y); $y+=13;
+      foreach($eqv as $q){ $p->text($L,$y,mb_substr($q['nom'].' ('.$q['fonction_lib'].')',0,34),9.5); $p->right($R-215,$y,'Prime '.nb($q['prime_finale']),9.5); $p->right($R-105,$y,'Payé '.nb($q['net']),9.5); $p->right($R,$y,'Reste '.nb($q['reste']),9.5); $y+=13; } $y+=12; }
     $T=['remise'=>'Remise','depense'=>'Dépense','encaissement'=>'Encaissé','retour'=>'Retour','report'=>'Report'];
     if($v['lignes']){ $p->text($L,$y,'Mouvements',11,2); $y+=6; $p->line($L,$y,$R,$y); $y+=13;
       foreach($v['lignes'] as $l){ if($y>800){ $p->page(); $y=50; }

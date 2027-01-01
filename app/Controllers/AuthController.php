@@ -5,7 +5,7 @@ class AuthController extends Controller {
     if($this->isPost()){ $l=$this->post('login'); $p=(string)($_POST['mdp']??'');
       try{
         if($vide){ if($l===''||strlen($p)<8) throw new Exception('Identifiant requis et mot de passe de 8 caractères minimum'); User::create($l,$l,$p,'admin'); $vide=false; }
-        if(Auth::attempt($l,$p)) $this->redirect('voyage/index');
+        if(Auth::attempt($l,$p)) $this->redirect(Auth::can(['convoyeur'])?'voyage/index':'compte/index');
         $err='Identifiant ou mot de passe incorrect';
       }catch(Throwable $e){ $err=$this->errMsg($e); } }
     $this->render('auth/login',compact('err','vide')); }

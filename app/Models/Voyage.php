@@ -35,7 +35,7 @@ class Voyage {
     $v['lignes']=Database::all('SELECT * FROM transport_caisse WHERE voyage_id=? ORDER BY date_heure,id',[$id]);
     $n=self::userNames(array_merge([$v['convoyeur_id']],array_column($v['lignes'],'user_id')));
     $v['convoyeur']=$n[$v['convoyeur_id']]??'?'; foreach($v['lignes'] as &$l) $l['auteur']=$n[$l['user_id']]??'?'; unset($l);
-    $s=self::sums($id); $v['remis']=(float)$s['remis']; $v['depense']=(float)$s['depense']; $v['report']=self::report($v['convoyeur_id'],$v['id']); $v['encaisse']=(float)$s['encaisse']; $v['retour']=(float)$s['retour']; $v['solde']=$v['report']+$v['remis']+$v['encaisse']-$v['depense']-$v['retour']; return $v; }
+    $s=self::sums($id); $v['remis']=(float)$s['remis']; $v['depense']=(float)$s['depense']; $v['report']=self::report($v['convoyeur_id'],$v['id']); $v['encaisse']=(float)$s['encaisse']; $v['retour']=(float)$s['retour']; $v['solde']=$v['report']+$v['remis']+$v['encaisse']-$v['depense']-$v['retour']; $v['equipe']=Prime::deVoyage($id); return $v; }
   private static function checkHead($p){ $d=$p['date']??''; $cam=(int)($p['camion_id']??0); $cv=(int)($p['convoyeur_id']??0);
     if(!strtotime($d)) throw new Exception('Date invalide');
     if(!Database::val('SELECT id FROM transport_camions WHERE id=? AND actif=1',[$cam])) throw new Exception('Choisissez un camion');
@@ -129,10 +129,11 @@ class Voyage {
     Tx::both(function() use($id,$uid){ $v=self::open($id); $lib=self::numero($v);
       if(Database::val("SELECT COUNT(*) FROM transport_caisse WHERE voyage_id=? AND type IN ('depense','retour')",[$id])) throw new Exception('Suppression impossible : des dépenses ou un retour d\'argent ont été saisis. Validez le voyage à la place.');
       if((float)Database::val('SELECT COALESCE(SUM(avance),0) FROM transport_etapes WHERE voyage_id=?',[$id])>0.001) throw new Exception('Suppression impossible : une avance client a été encaissée par le convoyeur. Mettez les avances à 0 ou validez le voyage.');
+      Prime::purgerVoyage($id);
       $remis=(float)Database::val("SELECT COALESCE(SUM(montant),0) FROM transport_caisse WHERE voyage_id=? AND type='remise'",[$id]);
       if($remis>0.001) Caisse::move('entree',$remis,"Brouillon $lib supprimé : remise rendue",$uid);
       Database::run('DELETE FROM transport_caisse WHERE voyage_id=?',[$id]); Database::run('DELETE FROM transport_etapes WHERE voyage_id=?',[$id]); Database::run('DELETE FROM transport_voyages WHERE id=?',[$id]); }); }
   static function bilan($id,$u){ $v=self::find($id,$u); if(!$v) return null; $fret=$paye=$budget=0;
     foreach($v['etapes'] as $e){ $fret+=$e['fret']; $paye+=$e['fret_paye']; $budget+=$e['deplacement']+$e['gasoil']+$e['docker']; }
-    return $v+['fret'=>$fret,'fret_paye'=>$paye,'fret_du'=>$fret-$paye,'budget'=>$budget,'resultat'=>$fret-$v['depense']]; }
+    return $v+['fret'=>$fret,'fret_paye'=>$paye,'fret_du'=>$fret-$paye,'budget'=>$budget,'resultat'=>$fret-$v['depense']+Prime::remboursesVoyage($id)]; }
 }
