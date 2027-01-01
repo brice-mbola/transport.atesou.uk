@@ -5,10 +5,12 @@
 #    gestion.atesou.uk   (Rizerie gestion)     -> service web2 / dossier www2
 #    transport.atesou.uk (Rizerie transport)   -> service web3 / dossier www3
 #
-#  Usage :  ./atesou-deploy.sh [tout|admin|rizerie] [options]
+#  Usage :  ./atesou-deploy.sh [tout|admin|rizerie|gestion|transport] [options]
 #     tout      (défaut) admin puis gestion + transport
 #     admin     seulement Actionnaires
 #     rizerie   seulement gestion + transport
+#     gestion   seulement le code de gestion.atesou.uk (versions indépendantes : gestion v1.2.x)
+#     transport seulement le code de transport.atesou.uk (transport v1.2.x)
 #  Options :
 #     --base DIR     dossier contenant les 3 dépôts clonés (défaut /srv/atesou)
 #     --compose DIR  dossier du docker compose (défaut /srv/docker/apache-php-mysql)
@@ -21,17 +23,20 @@
 set -euo pipefail
 WHAT=tout; BASE=/srv/atesou; STACK=/srv/docker/apache-php-mysql; PULL=0; CHECK=0
 while [ $# -gt 0 ]; do case "$1" in
-  tout|admin|rizerie) WHAT=$1;;
+  tout|admin|rizerie|gestion|transport) WHAT=$1;;
   --base) BASE=$2; shift;; --compose) STACK=$2; shift;;
   --pull) PULL=1;; --check) CHECK=1;;
-  -h|--help) sed -n 2,22p "$0"; exit 0;;
+  -h|--help) sed -n 2,24p "$0"; exit 0;;
   *) echo "Option inconnue : $1"; exit 1;; esac; shift; done
 say(){ printf '\n== %s\n' "$*"; }
 die(){ printf '\nERREUR : %s\n' "$*" >&2; exit 1; }
 A="$BASE/admin.atesou.uk"; G="$BASE/gestion.atesou.uk"; T="$BASE/transport.atesou.uk"
 
 say "1/5 Dépôts"
-need(){ [ "$WHAT" = tout ] || { [ "$WHAT" = admin ] && [ "$1" = "$A" ]; } || { [ "$WHAT" = rizerie ] && [ "$1" != "$A" ]; }; }
+IS_ADMIN=0; IS_RIZ=0
+case "$WHAT" in tout) IS_ADMIN=1; IS_RIZ=1;; admin) IS_ADMIN=1;; *) IS_RIZ=1;; esac
+# le paquet Rizerie est construit depuis les deux dépôts (bases comprises) ; avec gestion|transport, seul le code choisi est déployé
+need(){ { [ "$IS_ADMIN" = 1 ] && [ "$1" = "$A" ]; } || { [ "$IS_RIZ" = 1 ] && [ "$1" != "$A" ]; }; }
 for d in "$A" "$G" "$T"; do
   need "$d" || continue
   [ -d "$d/.git" ] || die "Dépôt absent : $d. Clonez-le : git clone https://github.com/brice-mbola/$(basename "$d").git $d"
@@ -65,29 +70,30 @@ build_rizerie(){
 }
 
 say "2/5 Paquets (construits depuis Git, rien n'est copié à la main)"
-[ "$WHAT" != rizerie ] && build_admin
-[ "$WHAT" != admin ] && build_rizerie
+[ "$IS_ADMIN" = 1 ] && build_admin
+[ "$IS_RIZ" = 1 ] && build_rizerie
 if [ "$CHECK" = 1 ]; then say "Vérification terminée : rien n'a été déployé."; exit 0; fi
 
 command -v docker >/dev/null || die "Docker est introuvable."
 cd "$STACK" 2>/dev/null || die "Dossier compose introuvable : $STACK (option --compose)"
 SV=$(docker compose config --services)
 for s in db web web2 web3; do
-  case "$WHAT" in admin) [ "$s" = web2 ] || [ "$s" = web3 ] && continue;; rizerie) [ "$s" = web ] && continue;; esac
+  case "$WHAT" in admin) { [ "$s" = web2 ] || [ "$s" = web3 ]; } && continue;; rizerie) [ "$s" = web ] && continue;; gestion) { [ "$s" = web ] || [ "$s" = web3 ]; } && continue;; transport) { [ "$s" = web ] || [ "$s" = web2 ]; } && continue;; esac
   echo "$SV" | grep -qx "$s" || die "Service '$s' absent de votre compose (trouvés : $(echo $SV | tr '\n' ' '))"
 done
 
 say "3/5 Sauvegarde commune des bases avant toute modification"
 if [ -x ./rizerie-backup.sh ]; then ./rizerie-backup.sh || die "sauvegarde Rizerie échouée : arrêt, rien modifié"; else echo "  (rizerie-backup.sh absent : installé au premier déploiement Rizerie)"; fi
 
-if [ "$WHAT" != rizerie ]; then
+if [ "$IS_ADMIN" = 1 ]; then
   say "4/5 Actionnaires (admin.atesou.uk)"
   COMPOSE_DIR="$STACK" "$A/deploy-actionnaires.sh" "$ZIPA"
 fi
-if [ "$WHAT" != admin ]; then
-  say "5/5 Rizerie (gestion.atesou.uk + transport.atesou.uk)"
+if [ "$IS_RIZ" = 1 ]; then
+  say "5/5 Rizerie ($( [ "$WHAT" = gestion ] && echo gestion.atesou.uk || { [ "$WHAT" = transport ] && echo transport.atesou.uk || echo gestion.atesou.uk + transport.atesou.uk; } ))"
   if [ -d www2 ] && [ -d www3 ]; then MODE=--upgrade; else MODE=""; fi
-  bash "$WORK/rizerie/install.sh" $MODE "$STACK"
+  ONLYOPT=""; case "$WHAT" in gestion|transport) ONLYOPT="--only $WHAT"; [ -n "$MODE" ] || MODE=--code-only;; esac
+  bash "$WORK/rizerie/install.sh" $MODE $ONLYOPT "$STACK"
 fi
 say "Terminé."
 git -C "$A" log --oneline -1 2>/dev/null | sed 's/^/  admin     /' || true
